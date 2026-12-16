@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — open-source preparation
+## v0.4.0 — 2026-12-16
 
 - Remember the clipboard-sync toggle in `%LOCALAPPDATA%\HotKvm\settings.ini` (`HOTKVM_SETTINGS_FILE` override); first run still defaults to off, target selection is not persisted.
 - Product direction: personal-first, zero-config on a trusted private network. Keep accounts, certificate/key management, enterprise audit, and mandatory pairing out of the main line; security-conscious users can build on the optional `hardening/v0.5-auth` branch.
