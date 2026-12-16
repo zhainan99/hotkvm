@@ -2,7 +2,7 @@
 
 跨机热键键鼠与剪贴板共享。Windows server 抓取一套键鼠，经 TCP 发给 Windows 或 Linux 接收端；支持一个源机（以下称“台式机”）加两个远程槽位（默认名 `laptop`、`e5`），并可选用默认关闭的双向剪贴板同步（纯文本 + 静态 PNG 图片）。输入注入不依赖网络桌面协议；Linux 端剪贴板目前走 Wayland 的 `wl-clipboard`。
 
-> **状态：预发布 / 偏自用。** 当前协议没有应用层认证或加密，只应在可信的 WireGuard / Tailscale 网络中使用。公开下载或暴露到公网之前，请先读 [SECURITY.md](SECURITY.md)。
+> **状态：预发布，个人工具优先。** 主线目标是零配置、装上就能在自己的电脑之间用；当前没有应用层认证或加密，只应在可信的 WireGuard / Tailscale 私网中使用，不要直接映射到公网。愿意折腾加固的人可以看 `hardening/v0.5-auth` 分支的共享密钥实验版，它不是默认，也不是使用前提。详见 [SECURITY.md](SECURITY.md) 和 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
 ```
 2.5G 键鼠 ──> 台式机 HotKvm server ──TCP 24810──> 笔记本 HotKvm client (Windows SendInput)

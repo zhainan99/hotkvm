@@ -2,6 +2,7 @@
 
 ## Unreleased — open-source preparation
 
+- Product direction: personal-first, zero-config on a trusted private network. Keep accounts, certificate/key management, enterprise audit, and mandatory pairing out of the main line; security-conscious users can build on the optional `hardening/v0.5-auth` branch.
 - Add MIT license, `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, and `docs/PROTOCOL.md`.
 - Document the trusted-network-only security boundary and the public-release roadmap.
 - Make the TCP port and server bind address configurable from the command line; client/receiver port is optional (default unchanged at 24810).

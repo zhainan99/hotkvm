@@ -5,6 +5,7 @@
 HotKvm is **pre-release, trusted-network software**.
 
 - The TCP protocol has **no application-layer authentication, pairing, or encryption**.
+- This is a deliberate personal-tool tradeoff: the main line stays zero-config inside a trusted, encrypted WireGuard/Tailscale network. The optional `hardening/v0.5-auth` branch experiments with a mandatory 32-byte shared-key HMAC handshake; it is not the default and is not required by main.
 - The server binds all IPv4 interfaces by default (`0.0.0.0:24810`). On Windows the reference setup restricts port 24810 to a Tailnet range in the firewall; a public deployment must do the same or bind a private interface explicitly.
 - Anyone who can reach the port and speaks the protocol can inject keyboard/mouse input and, when sync is enabled on the active target, exchange clipboard data.
 - Use it only on a trusted WireGuard/Tailscale network or an isolated LAN. Do not port-forward it to the Internet.

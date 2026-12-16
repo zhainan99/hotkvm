@@ -11,6 +11,8 @@ __pycache__/
 *.bak
 *.bak-*
 *.conf.local
+*.key
+secret.key
 
 # Editors / OS
 .vs/
