@@ -1,0 +1,20 @@
+# Build outputs
+bin/
+obj/
+*.exe
+__pycache__/
+*.pyc
+
+# Runtime data
+*.log
+*.log.*
+*.bak
+*.bak-*
+*.conf.local
+
+# Editors / OS
+.vs/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
