@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased — open-source preparation
+## v0.5 — 2026-12-16
+
+- Require a 32-byte shared key and mutual HMAC-SHA256 challenge-response authentication (wire protocol v5) before registering clients or exchanging input/clipboard data.
+- Fail closed when the key is missing/invalid; no default key, no auth-disable flag; old v0.2–v0.4 peers are intentionally incompatible.
+- Rotate/drop to a single authenticated connection path; auth failures are logged without key material or proofs.
+
+### Open-source preparation
 
 - Add MIT license, `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, and `docs/PROTOCOL.md`.
 - Document the trusted-network-only security boundary and the public-release roadmap.

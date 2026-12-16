@@ -4,7 +4,7 @@ HotKvm v0.4 is usable on a trusted WireGuard/Tailnet, but it is not yet a safe g
 
 ## Release gates
 
-1. **Authentication and transport security**: pairing or shared-secret handshake, replay protection, reject unauthenticated peers. Until then, bind only private interfaces and document trusted-network-only use. Application encryption is optional if the threat model requires an encrypted underlay; authentication is not.
+1. **Authentication and transport security**: v0.5 now requires mutual HMAC-SHA256 challenge-response with a pre-shared 32-byte key, rejects unauthenticated peers, and has no disable switch. Remaining: easier pairing/key rotation UX, device-specific keys instead of one shared secret, independent security review, optional TLS for untrusted networks. Until transport encryption exists, document trusted-WireGuard/Tailscale-only use.
 2. **General configuration**: remove the fixed `laptop`/`e5` slots in a future protocol/server refactor, make hotkeys and target labels configurable, persist settings explicitly (clipboard remains default-off), provide a settings window and first-run pairing flow.
 3. **Least-privilege packaging**: Windows installer that does not default to `RunLevel Highest`; generic Linux service/udev installer; release checksums/signing once distribution exists.
 4. **Engineering quality**: move ad-hoc verification into `tests/` and CI, add protocol v1–v4 compatibility fixtures and malformed-frame tests, split large Server/Client files into focused modules, test near-limit PNG transfer on slow/disconnecting links.

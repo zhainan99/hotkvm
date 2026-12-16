@@ -490,9 +490,26 @@ namespace HotKvm
                     NetworkStream ns = tcp.GetStream();
                     BinaryReader br = new BinaryReader(ns);
                     BinaryWriter bw = new BinaryWriter(ns);
-                    lock (_sendLock) { _stream = ns; _writer = bw; }
+                    tcp.ReceiveTimeout = 5000;
                     bw.Write((byte)Protocol.Hello);
                     bw.Write(_name);
+                    bw.Flush();
+                    int challengeType = ns.ReadByte();
+                    if (challengeType != Protocol.AuthChallenge) throw new IOException("authentication challenge expected");
+                    byte[] serverNonce = Auth.ReadExact(ns, Auth.NonceSize);
+                    byte[] clientNonce = Auth.RandomNonce();
+                    byte[] clientProof = Auth.ClientProof(Protocol.AuthKey, _name, serverNonce, clientNonce);
+                    byte[] authPayload = new byte[Auth.NonceSize * 2];
+                    Buffer.BlockCopy(clientNonce, 0, authPayload, 0, Auth.NonceSize);
+                    Buffer.BlockCopy(clientProof, 0, authPayload, Auth.NonceSize, Auth.NonceSize);
+                    Auth.WriteFrame(ns, Protocol.AuthResponse, authPayload);
+                    int authOk = ns.ReadByte();
+                    if (authOk != Protocol.AuthOk) throw new IOException("authentication rejected");
+                    byte[] serverProof = Auth.ReadExact(ns, Auth.NonceSize);
+                    byte[] expectedServer = Auth.ServerProof(Protocol.AuthKey, _name, serverNonce, clientNonce);
+                    if (!Auth.FixedEquals(expectedServer, serverProof)) throw new IOException("server authentication failed");
+                    tcp.ReceiveTimeout = 0;
+                    lock (_sendLock) { _stream = ns; _writer = bw; }
                     bw.Write((byte)Protocol.ClientInfo);
                     bw.Write(Protocol.WireVersion);
                     bw.Write((byte)(Protocol.CapClipboardText | Protocol.CapClipboardUp | Protocol.CapClipboardImage | Protocol.CapClipboardImageUp));

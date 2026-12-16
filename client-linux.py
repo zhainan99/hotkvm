@@ -6,6 +6,7 @@ No third-party packages. The user running it must be able to write /dev/uinput.
 """
 import fcntl
 import hashlib
+import hmac
 import os
 import signal
 import shutil
@@ -21,8 +22,9 @@ T_HELLO, T_MOVE, T_BUTTON, T_WHEEL, T_KEY, T_ACTIVATE, T_PING = 1, 2, 3, 4, 5, 6
 T_CLIENT_INFO, T_PONG, T_CLIPBOARD_TEXT = 8, 9, 10
 T_CLIPBOARD_MODE, T_CLIPBOARD_UP = 11, 12
 T_IMAGE_CHUNK_DOWN, T_IMAGE_CHUNK_UP = 13, 14
-APP_VERSION = '0.4'
-WIRE_VERSION = 4
+T_AUTH_CHALLENGE, T_AUTH_RESPONSE, T_AUTH_OK = 15, 16, 17
+APP_VERSION = '0.5'
+WIRE_VERSION = 5
 CAP_CLIPBOARD_TEXT = 0x01
 CAP_CLIPBOARD_UP = 0x02
 CAP_CLIPBOARD_IMAGE = 0x04
@@ -32,6 +34,8 @@ MAX_IMAGE_BYTES = 8 * 1024 * 1024
 IMAGE_CHUNK_BYTES = 32 * 1024
 CLIPBOARD_ECHO_SECONDS = 2.0
 PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
+AUTH_CONTEXT = b'HotKvm-Auth-v1'
+KEY_BYTES = 32
 
 # linux/input-event-codes.h
 EV_SYN, EV_KEY, EV_REL = 0, 1, 2
@@ -442,6 +446,37 @@ class ClipboardWatcher(threading.Thread):
         return True
 
 
+def auth_key_path():
+    return os.environ.get('HOTKVM_KEY_FILE') or os.path.expanduser('~/.config/hotkvm/secret.key')
+
+
+def load_auth_key():
+    path = auth_key_path()
+    try:
+        with open(path, 'rb') as f:
+            key = f.read(KEY_BYTES + 1)
+    except OSError as e:
+        raise SystemExit('cannot read auth key %s: %s' % (path, e.strerror))
+    if len(key) != KEY_BYTES:
+        raise SystemExit('auth key must be exactly %d bytes: %s' % (KEY_BYTES, path))
+    return key
+
+
+def auth_proof(key, role, name_bytes, server_nonce, client_nonce):
+    message = AUTH_CONTEXT + b'|' + role + b'|' + name_bytes + b'|' + server_nonce + client_nonce
+    return hmac.new(key, message, hashlib.sha256).digest()
+
+
+def recv_exact_sock(sock, count):
+    data = bytearray()
+    while len(data) < count:
+        chunk = sock.recv(count - len(data))
+        if not chunk:
+            raise EOFError('connection closed during authentication')
+        data.extend(chunk)
+    return bytes(data)
+
+
 def main():
     name = sys.argv[1] if len(sys.argv) > 1 else 'e5'
     host = sys.argv[2] if len(sys.argv) > 2 else '127.0.0.1'
@@ -459,6 +494,7 @@ def main():
 
     signal.signal(signal.SIGTERM, _term)
     signal.signal(signal.SIGINT, _term)
+    key = load_auth_key()
     sink = Sink()
     state = LinkState()
     can_receive = bool(shutil.which('wl-copy') and os.environ.get('WAYLAND_DISPLAY'))
@@ -475,11 +511,25 @@ def main():
             f = None
             try:
                 sock = socket.create_connection((host, port), timeout=3)
-                sock.settimeout(None)
+                sock.settimeout(5)
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                name_bytes = name.encode('ascii')
+                sock.sendall(bytes((T_HELLO, len(name))) + name_bytes)
+                if sock.recv(1) != bytes((T_AUTH_CHALLENGE,)):
+                    raise OSError('authentication challenge expected')
+                server_nonce = recv_exact_sock(sock, 32)
+                client_nonce = os.urandom(32)
+                client_proof = auth_proof(key, b'client', name_bytes, server_nonce, client_nonce)
+                sock.sendall(bytes((T_AUTH_RESPONSE,)) + client_nonce + client_proof)
+                if sock.recv(1) != bytes((T_AUTH_OK,)):
+                    raise OSError('authentication rejected')
+                server_proof = recv_exact_sock(sock, 32)
+                expected_server = auth_proof(key, b'server', name_bytes, server_nonce, client_nonce)
+                if not hmac.compare_digest(server_proof, expected_server):
+                    raise OSError('server authentication failed')
+                sock.settimeout(None)
                 state.attach(sock)
-                sock.sendall(bytes((T_HELLO, len(name))) + name.encode('ascii') +
-                             bytes((T_CLIENT_INFO, WIRE_VERSION, capabilities)))
+                sock.sendall(bytes((T_CLIENT_INFO, WIRE_VERSION, capabilities)))
                 print('connected to %s:%d as %s' % (host, port, name), flush=True)
                 f = sock.makefile('rb')
                 incoming_image = None
@@ -563,7 +613,7 @@ def main():
                     else:
                         print('unknown frame %d, reconnecting' % t, flush=True)
                         break
-            except (OSError, struct.error) as e:
+            except (OSError, EOFError, struct.error) as e:
                 if stop:
                     break
                 print('connection error: %s' % e, flush=True)

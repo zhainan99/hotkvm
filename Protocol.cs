@@ -11,8 +11,9 @@ namespace HotKvm
     {
         public static int Port = 24810;
         public static IPAddress BindAddress = IPAddress.Any;
-        public const string AppVersion = "0.4";
-        public const byte WireVersion = 4;
+        public const string AppVersion = "0.5";
+        public const byte WireVersion = 5;
+        public static byte[] AuthKey;
         public const byte Hello = 1;      // client -> server: byte type, BinaryWriter string name
         public const byte Move = 2;       // i32 dx, i32 dy
         public const byte Button = 3;     // u8 button, u8 down
@@ -27,6 +28,9 @@ namespace HotKvm
         public const byte ClipboardUp = 12;   // client -> server: i32 utf8 length, utf8 bytes
         public const byte ImageChunkDown = 13; // server -> client: i32 total, i32 offset, i32 len, png bytes
         public const byte ImageChunkUp = 14;   // client -> server: i32 total, i32 offset, i32 len, png bytes
+        public const byte AuthChallenge = 15;  // server -> client: 32-byte nonce
+        public const byte AuthResponse = 16;   // client -> server: 32-byte client nonce + 32-byte HMAC
+        public const byte AuthOk = 17;         // server -> client: 32-byte server HMAC
         public const byte CapClipboardText = 0x01;
         public const byte CapClipboardUp = 0x02;
         public const byte CapClipboardImage = 0x04;

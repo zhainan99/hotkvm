@@ -2,7 +2,7 @@
 
 跨机热键键鼠与剪贴板共享。Windows server 抓取一套键鼠，经 TCP 发给 Windows 或 Linux 接收端；支持一个源机（以下称“台式机”）加两个远程槽位（默认名 `laptop`、`e5`），并可选用默认关闭的双向剪贴板同步（纯文本 + 静态 PNG 图片）。输入注入不依赖网络桌面协议；Linux 端剪贴板目前走 Wayland 的 `wl-clipboard`。
 
-> **状态：预发布 / 偏自用。** 当前协议没有应用层认证或加密，只应在可信的 WireGuard / Tailscale 网络中使用。公开下载或暴露到公网之前，请先读 [SECURITY.md](SECURITY.md)。
+> **状态：预发布 / 偏自用。** v0.5 起连接前必须通过共享密钥的 HMAC 双向认证，但 TCP 载荷仍未加密、没有配对 UI；只应在可信的 WireGuard / Tailscale 网络中使用。公开下载或暴露到公网之前，请先读 [SECURITY.md](SECURITY.md)。
 
 ```
 2.5G 键鼠 ──> 台式机 HotKvm server ──TCP 24810──> 笔记本 HotKvm client (Windows SendInput)
@@ -54,11 +54,18 @@ python3 ~/.local/share/hotkvm/hotkvm_client.py e5 100.64.0.1 [port]
 
 托盘图标右键可看当前目标、三端在线状态与协议版本、最近动态（异常或手动发送结果），也可手动切换目标、开关剪贴板同步、发送当前剪贴板或退出。Windows client 自动重连，间隔 1 秒；server 未连上的目标会让热键切换被拒绝并在托盘提示。
 
-## 版本与连接活性（v0.4）
+## 认证（v0.5 起必需）
 
-- 应用版本 `0.4`，线协议版本 `4`。client 在 `Hello` 后发 `ClientInfo`（线版本 + 能力位）；旧 server 会把这两个字节连同后续数据一起丢弃，不影响连接。旧 client 不发 `ClientInfo`，新 server 显示“旧版”，照常收键鼠，但不发剪贴板。v0.2 线协议 v2 仍可收下行文本；v0.3 线协议 v3 可双向文本，但没有图片能力。
+- 同一份 **32 字节随机密钥**放在 server 和每个 client：Windows 默认 `%LOCALAPPDATA%\HotKvm\secret.key`，Linux 默认 `~/.config/hotkvm/secret.key`；可用环境变量 `HOTKVM_KEY_FILE` 指向别处。推荐用户私有权限（Linux `chmod 600`，目录 `700`）；别放进仓库或聊天记录。
+- 生成示例：`python3 -c "import os; open('secret.key','wb').write(os.urandom(32))"`。缺失或长度不是 32 字节时程序拒绝联网并在日志写原因，不生成默认密钥、没有免认证开关。
+- 握手：client 发 `Hello(name)` → server 发 32 字节随机 `AuthChallenge(15)` → client 回自己的 32 字节随机数 + `HMAC-SHA256(K, "HotKvm-Auth-v1|client|name|Ns|Nc")`（`AuthResponse(16)`）→ server 常量时间比较通过后回 `AuthOk(17)` + server 侧 HMAC → client 验过才发 `ClientInfo` 并进入正常帧。每次连接新随机数，不传密钥本身也不传可重放的固定口令。
+- v0.5（线协议 v5）与 v0.4 及更老版本**不互通**：旧 client 过不了新 challenge，新 client 也拒绝旧 server。升级需三端一起换；回滚也要整组回滚。密钥/证明不写日志。
+
+## 版本与连接活性（v0.5）
+
+- 应用版本 `0.5`，线协议版本 `5`。认证通过后 client 发 `ClientInfo`（线版本 + 能力位）。只有认证成功并上报 `ClientInfo` 的连接才进入槽位、派发输入或剪贴板；v0.4 及更老版本不再兼容。
 - server 每 2 秒发 `Ping`；新 client 回 `Pong`。自报过 `ClientInfo` 的 client 若超过 8 秒没有任何回音，server 关闭该连接；若它是当前目标，立即按断线处理回到台式机。旧 client 不参与回音超时，仍靠写入失败/断开发现。
-- 能力位：`0x01` 收下行文本、`0x02` 回传文本、`0x04` 收下行图片、`0x08` 回传图片。Windows 两端是 `0x0F`；Wayland 下有 `wl-copy` / `wl-paste` 的 E5 也是 `0x0F`。托盘里的 `v4` 是线协议版本，服务器 tooltip 的 `v0.4` 是应用版本；只显示“旧版”说明还没升级。最近动态只记“谁断开了/写入失败/未连接/手动发送”等事件，不记键值。
+- 能力位：`0x01` 收下行文本、`0x02` 回传文本、`0x04` 收下行图片、`0x08` 回传图片。Windows 两端是 `0x0F`；Wayland 下有 `wl-copy` / `wl-paste` 的 E5 也是 `0x0F`。托盘里的 `v5` 是线协议版本，服务器 tooltip 的 `v0.5` 是应用版本；认证失败不会出现在在线列表。最近动态只记“谁断开了/写入失败/未连接/手动发送”等事件，不记键值。
 
 ## 剪贴板（v0.4，默认关闭，双向文本 + PNG）
 
@@ -67,7 +74,7 @@ python3 ~/.local/share/hotkvm/hotkvm_client.py e5 100.64.0.1 [port]
 - **图片（v0.4）**：剪贴板变化时纯文本优先；没有非空文本再取图片。Windows 用 `Clipboard.GetImage()` 读位图并统一编码成静态 PNG；E5 只读 `image/png` MIME。双向上限 8 MiB（PNG 字节数），空/超限/非 PNG 跳过。传输按 32 KiB 分块（`total, offset, len, data`，服务端→端 `13` / 端→服务端 `14`），发送在后台线程逐块走现有写锁，键鼠帧可以穿插，不会为传一张图卡住输入钩子；接收端按偏移连续重组，新偏移 0 重新开始，缺口/越界丢半截。接收端 Windows 用 `Clipboard.SetImage()`，E5 用 `wl-copy --type image/png`。GIF 动画、JPEG 原样保留不保证，统一成静态 PNG。
 - 防回声：文本两端都记住刚应用内容的 SHA-256 + 时间，2 秒内同哈希不再回传；图片在 Windows 用 `GetClipboardSequenceNumber()` 对比“自己刚写入后”的剪贴板序号，E5 用 PNG 的 SHA-256 + 2 秒；用户很快复制另一张不同图片也会正常回传。E5 watcher 还按“上次看到的本机内容指纹”去重，进程启动或重新开启时的旧剪贴板事件只记作基线，不回传。手动“发送当前剪贴板到当前目标”不受自动开关与回声窗口影响，仍受目标在线/能力/大小限制；开启开关本身不立即推一次。
 - 大小与隐私：文本只取 UTF-8 纯文本，上限 256 KiB；台式机与 Windows 笔记本对文本和图片都先看系统剪贴板排除标记 `ExcludeClipboardContentFromMonitorProcessing`、`CanIncludeInClipboardHistory`、`CanUploadToCloudClipboard`、`Clipboard Viewer Ignore`，任一出现一律不发（宁严勿松；没有标记的敏感内容识别不了）。E5 回传只读明确声明的文本/PNG MIME，类型里含 `secret` / `password` / `keepass` 的跳过，这是尽力而为，不等于完整的密码管理器识别。
-- Windows 两端都在 UI 线程用 `Clipboard.GetText/SetText/GetImage/SetImage`；E5 经 `wl-copy` / `wl-paste`。E5 没有 `wl-copy` 或 `WAYLAND_DISPLAY` 时不自报接收能力；没有 `wl-paste` 时只收不发。不保留剪贴板历史，不写剪贴板正文到日志，只记“已发送/已写入/跳过原因 + 类型/字节数”。传输走原有 TCP，依赖 Tailscale 的 WireGuard 加密；没有额外认证。文件、富文本、历史、多目标广播均未做。
+- Windows 两端都在 UI 线程用 `Clipboard.GetText/SetText/GetImage/SetImage`；E5 经 `wl-copy` / `wl-paste`。E5 没有 `wl-copy` 或 `WAYLAND_DISPLAY` 时不自报接收能力；没有 `wl-paste` 时只收不发。不保留剪贴板历史，不写剪贴板正文到日志，只记“已发送/已写入/跳过原因 + 类型/字节数”。TCP 载荷加密仍依赖 Tailscale/WireGuard 等下层；v0.5 自身只做双向认证，不做传输加密。文件、富文本、历史、多目标广播均未做。
 
 ## 工作原理要点
 
@@ -78,7 +85,7 @@ python3 ~/.local/share/hotkvm/hotkvm_client.py e5 100.64.0.1 [port]
 - Windows 注入按扫描码发键盘事件，正常走 Windows 输入法；E5 按 Windows VK 映射 Linux KEY_*，经 uinput 进 libinput/Hyprland。
 - 右 Shift 特殊处理：Windows 低级钩子会给它带 `LLKHF_EXTENDED`，但用 `KEYEVENTF_EXTENDEDKEY` 重放会让它不再充当 Shift（中文输入法下 `Shift+/` 只剩顿号）。Server 和客户端注入两处都把它归一成普通扫描码 `0x36`。
 - 鼠标移动是相对量；客户端会吃自己的鼠标加速，因此不保证两台像素 1:1，手感可后续加系数。
-- 协议没有独立认证层，靠 Tailscale 的 WireGuard 链路；server 绑定 0.0.0.0 但防火墙只允许 tailnet 来源。
+- v0.5 有共享密钥的 HMAC 双向认证和每次连接的随机 challenge；没有传输加密、密钥轮换 UI 或配对流程。默认绑定 0.0.0.0，公网使用仍需自己加防火墙/Tailscale ACL 或后续 TLS。
 
 ## 已知边界 / 后续
 

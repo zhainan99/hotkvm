@@ -6,6 +6,21 @@ namespace HotKvm
 {
     internal static class Program
     {
+        private static bool LoadAuthKey()
+        {
+            try
+            {
+                Protocol.AuthKey = Auth.LoadKey();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("auth key load failed: " + ex.Message + " path=" + Auth.KeyPath);
+                MessageBox.Show("HotKvm 需要 32 字节认证密钥：" + Auth.KeyPath + "\n" + ex.Message, "HotKvm");
+                return false;
+            }
+        }
+
         [STAThread]
         private static void Main(string[] args)
         {
@@ -37,6 +52,7 @@ namespace HotKvm
                         }
                         Protocol.BindAddress = bind;
                     }
+                    if (!LoadAuthKey()) return;
                     Application.Run(new ServerForm());
                 }
                 else if (mode == "client")
@@ -55,6 +71,7 @@ namespace HotKvm
                         Protocol.Port = port;
                     }
                     Log.Init("client-" + name);
+                    if (!LoadAuthKey()) return;
                     Application.Run(new ClientContext(name, host));
                 }
                 else if (mode == "selftest")

@@ -692,6 +692,25 @@ namespace HotKvm
                 name = br.ReadString().Trim().ToLowerInvariant();
                 Target t = TargetForName(name);
                 if (t == Target.Desktop) throw new IOException("unknown client name " + name);
+                tcp.ReceiveTimeout = 5000;
+                byte[] serverNonce = Auth.RandomNonce();
+                Auth.WriteFrame(ns, Protocol.AuthChallenge, serverNonce);
+                int authType = ns.ReadByte();
+                if (authType != Protocol.AuthResponse) throw new IOException("authentication response expected");
+                byte[] authResponse = Auth.ReadExact(ns, Auth.NonceSize * 2);
+                byte[] clientNonce = new byte[Auth.NonceSize];
+                byte[] clientProof = new byte[Auth.NonceSize];
+                Buffer.BlockCopy(authResponse, 0, clientNonce, 0, Auth.NonceSize);
+                Buffer.BlockCopy(authResponse, Auth.NonceSize, clientProof, 0, Auth.NonceSize);
+                byte[] expectedClient = Auth.ClientProof(Protocol.AuthKey, name, serverNonce, clientNonce);
+                if (!Auth.FixedEquals(expectedClient, clientProof))
+                {
+                    Log.Write("auth failed: client=" + name + " from " + tcp.Client.RemoteEndPoint);
+                    throw new IOException("client authentication failed");
+                }
+                byte[] serverProof = Auth.ServerProof(Protocol.AuthKey, name, serverNonce, clientNonce);
+                Auth.WriteFrame(ns, Protocol.AuthOk, serverProof);
+                tcp.ReceiveTimeout = 0;
                 wire = new Wire(tcp, name);
                 Wire old = null;
                 lock (_clientsLock)
