@@ -11,9 +11,9 @@ HotKvm is a personal, open-source reference tool: one Windows source machine, up
 
 ## Near-term, personal-useful improvements
 
-1. **Remember preferences**: persist the clipboard-sync choice (and optionally last target) so the user does not re-enable it after every restart; keep first-run default off.
-2. **Faster first run**: a one-page quickstart plus small install/uninstall scripts for the Windows scheduled tasks and Linux systemd user service; keep manual commands documented.
-3. **Maintenance confidence**: move the ad-hoc checks into a small `tests/` suite + CI (protocol frames, clipboard chunk/reassembly, clipboard echo gates, malformed lengths).
+1. **Remember preferences**: DONE — clipboard-sync choice persists in `%LOCALAPPDATA%\HotKvm\settings.ini`; first-run default remains off. Target selection remains intentionally non-persistent.
+2. **Faster first run**: DONE — one-page `docs/QUICKSTART.md` plus install/uninstall scripts for Windows scheduled tasks and the Linux systemd user service; manual commands remain documented.
+3. **Maintenance confidence**: DONE for the personal baseline — `tests/test_receiver.py` covers Linux receiver release state, clipboard echo/enable gates, PNG chunk reassembly, MIME/privacy boundaries and wl-copy calls; `.github/workflows/ci.yml` builds the Windows exe and runs the tests on Windows + Linux. Further C# protocol/malformed-frame tests can grow from here when needed.
 4. **Only if real use shows a need**: large-image soak test on slow links, then progress/cancel or tuning. No premature enterprise features.
 
 ## Optional hardening branch

@@ -2,8 +2,11 @@
 
 ## Unreleased — open-source preparation
 
+- Remember the clipboard-sync toggle in `%LOCALAPPDATA%\HotKvm\settings.ini` (`HOTKVM_SETTINGS_FILE` override); first run still defaults to off, target selection is not persisted.
 - Product direction: personal-first, zero-config on a trusted private network. Keep accounts, certificate/key management, enterprise audit, and mandatory pairing out of the main line; security-conscious users can build on the optional `hardening/v0.5-auth` branch.
 - Add MIT license, `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, and `docs/PROTOCOL.md`.
+- Add `docs/QUICKSTART.md` and personal install/uninstall scripts for Windows scheduled tasks and Linux systemd user service.
+- Add `tests/test_receiver.py` (release state, clipboard echo gates, PNG chunking, MIME boundaries) and GitHub Actions CI for Windows build + Linux/Windows tests.
 - Document the trusted-network-only security boundary and the public-release roadmap.
 - Make the TCP port and server bind address configurable from the command line; client/receiver port is optional (default unchanged at 24810).
 - Replace personal default endpoints in source/docs with loopback/placeholders.

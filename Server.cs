@@ -112,6 +112,9 @@ namespace HotKvm
             sendNow.Click += delegate { SendClipboardNow(false); };
             _menu.Items.Add(sendNow);
             _menu.Items.Add(new ToolStripSeparator());
+            _clipboardSync = Settings.LoadClipboardSync();
+            _clipboardToggle.Checked = _clipboardSync;
+            Log.Write("settings: clipboard_sync=" + (_clipboardSync ? "on" : "off"));
             ToolStripMenuItem exit = new ToolStripMenuItem("退出");
             exit.Click += delegate { Close(); };
             _menu.Items.Add(exit);
@@ -322,6 +325,7 @@ namespace HotKvm
             }
             if (_target != 0) SendClipboardModeTo((Target)_target, _clipboardSync);
             Log.Write("clipboard sync " + (_clipboardSync ? "on" : "off"));
+            Settings.SaveClipboardSync(_clipboardSync);
             UpdateTray();
         }
 

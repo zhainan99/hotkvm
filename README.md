@@ -3,6 +3,8 @@
 跨机热键键鼠与剪贴板共享。Windows server 抓取一套键鼠，经 TCP 发给 Windows 或 Linux 接收端；支持一个源机（以下称“台式机”）加两个远程槽位（默认名 `laptop`、`e5`），并可选用默认关闭的双向剪贴板同步（纯文本 + 静态 PNG 图片）。输入注入不依赖网络桌面协议；Linux 端剪贴板目前走 Wayland 的 `wl-clipboard`。
 
 > **状态：预发布，个人工具优先。** 主线目标是零配置、装上就能在自己的电脑之间用；当前没有应用层认证或加密，只应在可信的 WireGuard / Tailscale 私网中使用，不要直接映射到公网。愿意折腾加固的人可以看 `hardening/v0.5-auth` 分支的共享密钥实验版，它不是默认，也不是使用前提。详见 [SECURITY.md](SECURITY.md) 和 [docs/ROADMAP.md](docs/ROADMAP.md)。
+>
+> 第一次使用先看 [docs/QUICKSTART.md](docs/QUICKSTART.md)：构建、Windows/Linux 安装脚本、三档热键、剪贴板开关与卸载。
 
 ```
 2.5G 键鼠 ──> 台式机 HotKvm server ──TCP 24810──> 笔记本 HotKvm client (Windows SendInput)
@@ -54,6 +56,8 @@ python3 ~/.local/share/hotkvm/hotkvm_client.py e5 100.64.0.1 [port]
 
 托盘图标右键可看当前目标、三端在线状态与协议版本、最近动态（异常或手动发送结果），也可手动切换目标、开关剪贴板同步、发送当前剪贴板或退出。Windows client 自动重连，间隔 1 秒；server 未连上的目标会让热键切换被拒绝并在托盘提示。
 
+台式机 server 的个人设置保存在 `%LOCALAPPDATA%\HotKvm\settings.ini`（可用环境变量 `HOTKVM_SETTINGS_FILE` 覆盖），目前只有 `clipboard_sync=0|1`。首次没有该文件时默认关；托盘勾选/取消会立即写回，下次重启/开机保持用户选择。当前目标不持久化，server 重启仍回台式机。
+
 ## 版本与连接活性（v0.4）
 
 - 应用版本 `0.4`，线协议版本 `4`。client 在 `Hello` 后发 `ClientInfo`（线版本 + 能力位）；旧 server 会把这两个字节连同后续数据一起丢弃，不影响连接。旧 client 不发 `ClientInfo`，新 server 显示“旧版”，照常收键鼠，但不发剪贴板。v0.2 线协议 v2 仍可收下行文本；v0.3 线协议 v3 可双向文本，但没有图片能力。
@@ -62,7 +66,7 @@ python3 ~/.local/share/hotkvm/hotkvm_client.py e5 100.64.0.1 [port]
 
 ## 剪贴板（v0.4，默认关闭，双向文本 + PNG）
 
-- 台式机托盘右键“同步剪贴板（文本 + PNG，仅当前目标）”勾选即开，默认关，三端共用一个开关（v0.4 起同一开关也管图片）。开启后 **台式机 → 目标** 有两个时机：① 台式机剪贴板变化（150ms 去抖）；② 切到笔记本/E5 且目标激活后约 150ms 推当前台式机剪贴板。所以“台式机上复制 → Ctrl+Alt+2/3 切过去粘贴”可用。切到台式机本身不发送，也不弹历史；取消开关即停掉两端监听和尚未发送的更新。
+- 台式机托盘右键“同步剪贴板（文本 + PNG，仅当前目标）”勾选即开，首次默认关，之后记住选择，三端共用这一个开关（v0.4 起同一开关也管图片）。开启后 **台式机 → 目标** 有两个时机：① 台式机剪贴板变化（150ms 去抖）；② 切到笔记本/E5 且目标激活后约 150ms 推当前台式机剪贴板。所以“台式机上复制 → Ctrl+Alt+2/3 切过去粘贴”可用。切到台式机本身不发送，也不弹历史；取消开关即停掉两端监听和尚未发送的更新。
 - **目标 → 台式机**：server 只给“当前激活且自报 `0x02`”的 client 发 `ClipboardMode(on)`；切走或关闭开关发 `ClipboardMode(off)`。目标只在 on 时监听本机剪贴板变化（Windows 150ms 去抖；E5 用 `wl-paste --watch`），把新复制的 UTF-8 文本用上行帧回传，server 校验仍是当前目标且开关仍开后写台式机剪贴板。仅仅开启模式或切过来时已有的旧剪贴板不会回传；非当前目标或关闭后迟到的帧直接丢弃。
 - **图片（v0.4）**：剪贴板变化时纯文本优先；没有非空文本再取图片。Windows 用 `Clipboard.GetImage()` 读位图并统一编码成静态 PNG；E5 只读 `image/png` MIME。双向上限 8 MiB（PNG 字节数），空/超限/非 PNG 跳过。传输按 32 KiB 分块（`total, offset, len, data`，服务端→端 `13` / 端→服务端 `14`），发送在后台线程逐块走现有写锁，键鼠帧可以穿插，不会为传一张图卡住输入钩子；接收端按偏移连续重组，新偏移 0 重新开始，缺口/越界丢半截。接收端 Windows 用 `Clipboard.SetImage()`，E5 用 `wl-copy --type image/png`。GIF 动画、JPEG 原样保留不保证，统一成静态 PNG。
 - 防回声：文本两端都记住刚应用内容的 SHA-256 + 时间，2 秒内同哈希不再回传；图片在 Windows 用 `GetClipboardSequenceNumber()` 对比“自己刚写入后”的剪贴板序号，E5 用 PNG 的 SHA-256 + 2 秒；用户很快复制另一张不同图片也会正常回传。E5 watcher 还按“上次看到的本机内容指纹”去重，进程启动或重新开启时的旧剪贴板事件只记作基线，不回传。手动“发送当前剪贴板到当前目标”不受自动开关与回声窗口影响，仍受目标在线/能力/大小限制；开启开关本身不立即推一次。
